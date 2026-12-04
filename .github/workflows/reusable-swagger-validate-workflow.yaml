@@ -36,8 +36,28 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Workaround: swaggerexpert/apidom-validate installs @swagger-api/apidom-ls unpinned (>=1.0.0-beta.6).
+      # apidom-ls@1.16.0 depends on @swagger-api/apidom-reference@^1.16.0, which is not published on npm
+      # (latest: 1.15.0), so the Docker build fails with ETARGET. Check out the action at a fixed commit,
+      # pin apidom-ls in its Dockerfile and run it as a local action. Remove once upstream is fixed.
+      - name: Checkout apidom-validate (pinned commit)
+        uses: actions/checkout@v6
+        with:
+          repository: swaggerexpert/apidom-validate
+          ref: 75f93b5a4c5e94b5ca8da851d48bfdcc4a8be014
+          path: .apidom-validate
+
+      - name: Pin apidom-ls version
+        run: |
+          sed -i 's|@swagger-api/apidom-ls@">=1.0.0-beta.6"|@swagger-api/apidom-ls@1.15.0|' .apidom-validate/Dockerfile
+          if ! grep -q 'apidom-ls@1.15.0' .apidom-validate/Dockerfile; then
+            echo "::error::Pin of apidom-ls failed: expected line not found in Dockerfile of apidom-validate"
+            exit 1
+          fi
+          grep -n 'apidom-ls' .apidom-validate/Dockerfile
+
       - name: Validate OpenAPI definition
-        uses: swaggerexpert/apidom-validate@v1
+        uses: ./.apidom-validate
         with:
           definition-file: ${{ matrix.file }}
           fails-on: 1   # 1 = error, 2 = warning, 3 = information, 4 = hint
